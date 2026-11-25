@@ -1,0 +1,1 @@
+public enum DeliveryStatus { PROCESSING, PREPARING, SHIPPED, DELIVERED }

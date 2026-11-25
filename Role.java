@@ -1,0 +1,1 @@
+public enum Role { ADMIN, FARMER, BUYER, DISTRIBUTOR, SUPPLIER }

@@ -2,7 +2,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
-/** Buyer cart: one row per product, stored in an ArrayList. */
 public final class ShoppingCart {
     private final ProductManager products;
     private final ArrayList<OrderItem> items = new ArrayList<>();
@@ -11,7 +10,6 @@ public final class ShoppingCart {
         this.products = Objects.requireNonNull(products);
     }
 
-    // O(n): find a product in the cart by ID.
     private int indexOf(int productId) {
         for (int i = 0; i < items.size(); i++) {
             if (items.get(i).productId == productId) return i;
@@ -19,7 +17,6 @@ public final class ShoppingCart {
         return -1;
     }
 
-    // Repeated additions merge into a single cart row.
     public void add(int productId, int quantity) {
         if (quantity <= 0) throw new IllegalArgumentException("Quantity must be positive.");
         int index = indexOf(productId);
@@ -58,6 +55,5 @@ public final class ShoppingCart {
         return total;
     }
 
-    // Checkout must use the same catalog that the cart uses.
     boolean usesCatalog(ProductManager manager) { return products == manager; }
 }

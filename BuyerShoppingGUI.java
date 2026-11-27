@@ -142,7 +142,7 @@ public final class BuyerShoppingGUI extends JFrame {
         orderModel.setRowCount(0);
         for (Order o : orders.ordersFor(buyer.id)) orderModel.addRow(new Object[]{o.id,DATE.format(Instant.ofEpochMilli(o.createdAt)),o.items.size(),money(o.total()),o.status,o.paymentStatus,o.trackingNumber == null ? "-" : o.trackingNumber});
     }
-    // Standalone demo only; team integration should pass shared instances instead.
+    
     public static void main(String[] args) {
         SwingUtilities.invokeLater(() -> {
             ProductManager products = new ProductManager();

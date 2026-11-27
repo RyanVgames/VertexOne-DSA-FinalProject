@@ -7,7 +7,6 @@ import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
 
-/** Buyer-side Swing window. Pass the team's shared catalog, order store and buyer. */
 public final class BuyerShoppingGUI extends JFrame {
     private final ProductManager products;
     private final OrderManager orders;

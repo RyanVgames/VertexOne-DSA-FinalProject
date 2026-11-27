@@ -2,7 +2,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
-/** Shared in-memory order store. Use one instance throughout the application. */
 public final class OrderManager {
     private final ProductManager products;
     private final ArrayList<Order> orders = new ArrayList<>();
@@ -12,7 +11,6 @@ public final class OrderManager {
         this.products = Objects.requireNonNull(products);
     }
 
-    /** Validate every item before deducting any stock. Intended for Swing's single UI thread. */
     public Order checkout(User buyer, ShoppingCart cart, String address, PaymentMethod method) {
         if (buyer == null || buyer.role != Role.BUYER)
             throw new IllegalArgumentException("A buyer account is required.");
@@ -27,7 +25,7 @@ public final class OrderManager {
         Order order = new Order(nextId, buyer.id, System.currentTimeMillis(), OrderStatus.PENDING);
         order.deliveryAddress = address.trim();
         order.paymentMethod = method;
-        // No payment gateway: payment remains UNPAID and delivery fee is zero.
+
         for (OrderItem item : cartItems) {
             Product p = products.find(item.productId);
             if (p == null || item.quantity < p.minimumOrder || !p.hasEnoughStock(item.quantity))
@@ -36,7 +34,7 @@ public final class OrderManager {
                     || !Double.isFinite(p.price) || p.price < 0 || Double.compare(p.price, item.unitPrice) != 0)
                 throw new IllegalArgumentException("Listing changed for " + item.productName + ". Update the cart quantity to refresh it, or remove it.");
             validated.add(p);
-            order.items.add(item); // OrderItem fields are immutable; preserves purchase price.
+            order.items.add(item); 
         }
         if (!Double.isFinite(order.total())) throw new IllegalArgumentException("Order total is invalid.");
         for (int i = 0; i < validated.size(); i++)
@@ -47,13 +45,11 @@ public final class OrderManager {
         return order;
     }
 
-    /** O(n): return orders belonging only to the specified buyer. */
     public List<Order> ordersFor(String buyerId) {
         ArrayList<Order> result = new ArrayList<>();
         for (Order order : orders) if (Objects.equals(order.buyerId, buyerId)) result.add(order);
         return List.copyOf(result);
     }
 
-    /** For team integration with the seller-side fulfillment module. */
     public List<Order> all() { return List.copyOf(orders); }
 }

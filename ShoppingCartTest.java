@@ -1,4 +1,3 @@
-/** Run using java ShoppingCartTest. No external test framework required. */
 public final class ShoppingCartTest {
     private static int passed;
     private static void check(boolean condition, String message) {

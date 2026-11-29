@@ -11,9 +11,9 @@ public final class BuyerShoppingGUI extends JFrame {
     private final ProductManager products;
     private final OrderManager orders;
     private final User buyer;
-    private final ShoppingCart cart;
+    private final ShopCartService cartService;
     private final DefaultTableModel catalogModel = model("ID", "Product", "Category", "Unit", "Price (PHP)", "Stock", "Min. order");
-    private final DefaultTableModel cartModel = model("ID", "Product", "Quantity", "Unit price (PHP)", "Subtotal (PHP)");
+    private final DefaultTableModel cartModel = model("ID", "Product", "Weight (kg)", "Price/kg (PHP)", "Subtotal (PHP)");
     private final DefaultTableModel orderModel = model("Order ID", "Date", "Items", "Total (PHP)", "Status", "Payment", "Tracking");
     private final JTable catalogTable = new JTable(catalogModel);
     private final JTable cartTable = new JTable(cartModel);
@@ -23,11 +23,15 @@ public final class BuyerShoppingGUI extends JFrame {
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneId.systemDefault());
 
     public BuyerShoppingGUI(ProductManager products, OrderManager orders, User buyer) {
+        this(products, orders, buyer, new ShopCartService(new java.util.LinkedHashMap<>()));
+    }
+
+    public BuyerShoppingGUI(ProductManager products, OrderManager orders, User buyer, ShopCartService cartService) {
         super("AgriLink - Buyer Shopping");
         this.products = products;
         this.orders = orders;
         this.buyer = buyer;
-        this.cart = new ShoppingCart(products);
+        this.cartService = java.util.Objects.requireNonNull(cartService);
         if (buyer == null || buyer.role != Role.BUYER) throw new IllegalArgumentException("Buyer required.");
         setDefaultCloseOperation(DISPOSE_ON_CLOSE);
         setSize(960, 550);
@@ -82,9 +86,10 @@ public final class BuyerShoppingGUI extends JFrame {
             int id = selectedId(catalogTable);
             Product p = products.find(id);
             if (p == null) throw new IllegalArgumentException("Product unavailable.");
-            String input = JOptionPane.showInputDialog(this,"Quantity (" + p.unit + "):",p.minimumOrder);
+            String input = JOptionPane.showInputDialog(this,"Weight (kg):",p.minimumOrder);
             if (input == null) return;
-            cart.add(id,Integer.parseInt(input.trim())); refresh();
+            syncCatalog();
+            cartService.addItem(buyer.id,id,Double.parseDouble(input.trim())); refresh();
             JOptionPane.showMessageDialog(this,"Added to cart.");
         })));
         actions.add(button("Refresh",this::refresh));
@@ -92,12 +97,12 @@ public final class BuyerShoppingGUI extends JFrame {
     }
     private JPanel cartPanel() {
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEFT));
-        actions.add(button("Update Quantity",() -> safe(() -> {
+        actions.add(button("Update Weight",() -> safe(() -> {
             int id = selectedId(cartTable);
-            String input = JOptionPane.showInputDialog(this,"New quantity:");
-            if (input != null) { cart.setQuantity(id,Integer.parseInt(input.trim())); refresh(); }
+            String input = JOptionPane.showInputDialog(this,"New weight (kg):");
+            if (input != null) { syncCatalog(); cartService.updateItemWeight(buyer.id,id,Double.parseDouble(input.trim())); refresh(); }
         })));
-        actions.add(button("Remove",() -> safe(() -> { cart.remove(selectedId(cartTable)); refresh(); })));
+        actions.add(button("Remove",() -> safe(() -> { cartService.removeItem(buyer.id,selectedId(cartTable)); refresh(); })));
         actions.add(button("Checkout",() -> safe(this::checkout)));
         actions.add(total);
         return panel(cartTable,actions);
@@ -107,42 +112,52 @@ public final class BuyerShoppingGUI extends JFrame {
         actions.add(button("Refresh Status",this::refresh));
         actions.add(button("View Order Details",() -> safe(() -> {
             int id = selectedId(orderTable);
-            for (Order order : orders.ordersFor(buyer.id)) if (order.id == id) {
-                StringBuilder details = new StringBuilder("Order #" + id + "\nStatus: " + order.status + "\nAddress: " + order.deliveryAddress + "\n\n");
-                for (OrderItem item : order.items) details.append(item.productName).append(" x ").append(item.quantity).append(" = PHP ").append(money(item.subtotal())).append('\n');
-                details.append("\nTotal: PHP ").append(money(order.total()));
-                JTextArea area = new JTextArea(details.toString(),12,40);
-                area.setEditable(false); area.setLineWrap(true); area.setWrapStyleWord(true);
-                JOptionPane.showMessageDialog(this,new JScrollPane(area),"Order Details",JOptionPane.INFORMATION_MESSAGE);
-                return;
-            }
-            throw new IllegalArgumentException("Order not found.");
+            Order order = orders.getOrderDetails(buyer.id,id);
+            StringBuilder details = new StringBuilder("Order #" + id + "\nStatus: " + order.status + "\nAddress: " + order.deliveryAddress + "\n\n");
+            for (OrderItem item : order.items) details.append(item.productName).append(" x ").append(item.quantity).append(" = PHP ").append(money(item.subtotal())).append('\n');
+            details.append("\nTotal: PHP ").append(money(order.total()));
+            JTextArea area = new JTextArea(details.toString(),12,40);
+            area.setEditable(false); area.setLineWrap(true); area.setWrapStyleWord(true);
+            JOptionPane.showMessageDialog(this,new JScrollPane(area),"Order Details",JOptionPane.INFORMATION_MESSAGE);
+        })));
+        actions.add(button("Cancel Order",() -> safe(() -> {
+            int id = selectedId(orderTable);
+            if (JOptionPane.showConfirmDialog(this,"Cancel order #" + id + "?","Confirm",JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) return;
+            orders.cancelOrder(buyer,id);
+            refresh();
         })));
         return panel(orderTable,actions);
     }
     private void checkout() {
-        if (cart.isEmpty()) throw new IllegalArgumentException("Your cart is empty.");
+        if (cartService.getCartSummary(buyer.id).isEmpty()) throw new IllegalArgumentException("Your cart is empty.");
         JTextField address = new JTextField(buyer.address == null ? "" : buyer.address,25);
         JComboBox<PaymentMethod> payment = new JComboBox<>(PaymentMethod.values());
         JPanel form = new JPanel(new GridLayout(0,1,5,5));
         form.add(new JLabel("Delivery address:")); form.add(address);
         form.add(new JLabel("Payment method (record only; no payment is collected):")); form.add(payment);
-        form.add(new JLabel("Subtotal: PHP " + money(cart.subtotal()) + " | Delivery fee: PHP 0.00"));
+        form.add(new JLabel("Checkout currently supports whole kilograms only."));
+        form.add(new JLabel("Subtotal: PHP " + money(cartService.getCartTotal(buyer.id)) + " | Delivery fee: PHP 0.00"));
         if (JOptionPane.showConfirmDialog(this,form,"Confirm Checkout",JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION) return;
-        Order order = orders.checkout(buyer,cart,address.getText(),(PaymentMethod)payment.getSelectedItem());
+        Order order = orders.checkoutFromCart(buyer,cartService,address.getText(),(PaymentMethod)payment.getSelectedItem());
         refresh(); tabs.setSelectedIndex(2);
         JOptionPane.showMessageDialog(this,"Order #" + order.id + " placed successfully.");
     }
+    private void syncCatalog() {
+        java.util.Map<Integer, Product> lookup = new java.util.LinkedHashMap<>();
+        for (Product product : products.all()) lookup.put(product.id, product);
+        cartService.setProductLookupMap(lookup);
+    }
     private void refresh() {
+        syncCatalog();
         catalogModel.setRowCount(0);
         for (Product p : products.all()) catalogModel.addRow(new Object[]{p.id,p.name,p.category,p.unit,money(p.price),p.stock,p.minimumOrder});
         cartModel.setRowCount(0);
-        for (OrderItem item : cart.items()) cartModel.addRow(new Object[]{item.productId,item.productName,item.quantity,money(item.unitPrice),money(item.subtotal())});
-        total.setText("Total: PHP " + money(cart.subtotal()));
+        for (CartItem item : cartService.getCartSummary(buyer.id)) cartModel.addRow(new Object[]{item.getProductID(),item.getProductName(),item.getWeightKg(),money(item.getPricePerKilo()),money(item.getLineTotal())});
+        total.setText("Total: PHP " + money(cartService.getCartTotal(buyer.id)));
         orderModel.setRowCount(0);
         for (Order o : orders.ordersFor(buyer.id)) orderModel.addRow(new Object[]{o.id,DATE.format(Instant.ofEpochMilli(o.createdAt)),o.items.size(),money(o.total()),o.status,o.paymentStatus,o.trackingNumber == null ? "-" : o.trackingNumber});
     }
-    
+
     public static void main(String[] args) {
         SwingUtilities.invokeLater(() -> {
             ProductManager products = new ProductManager();

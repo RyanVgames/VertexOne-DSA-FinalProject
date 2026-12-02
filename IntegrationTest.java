@@ -1,0 +1,3 @@
+public class IntegrationTest {
+ public static void main(String[] args){ProductManager p=new ProductManager();MarketBridge b=new MarketBridge(p);b.save(new CropListing("P-1","[Fruits] Mango","F1","Boac",100,10.5));Product item=p.all().get(0);ShoppingCart c=new ShoppingCart(p);c.add(item.id,2);OrderManager o=new OrderManager(p);User u=new User("B1","Buyer",Role.BUYER,"");Order order=o.checkout(u,c,"Boac",PaymentMethod.GCASH);if(b.snapshot().getInOrder().get(0).availableKg!=8.5)throw new AssertionError();o.cancelOrder(u,order.id);if(b.snapshot().getInOrder().get(0).availableKg!=10.5)throw new AssertionError();if(!b.delete("P-1")||!p.all().isEmpty())throw new AssertionError();System.out.println("PASS: shared market inventory, checkout, cancellation and deletion");}
+}

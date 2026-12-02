@@ -39,7 +39,7 @@ public final class BuyerShoppingGUI extends JFrame {
         JLabel heading = new JLabel("AGRILINK | BUYER MARKETPLACE", SwingConstants.CENTER);
         heading.setOpaque(true);
         heading.setBackground(new Color(35,110,65));
-        heading.setForeground(Color.WHITE);
+        heading.putClientProperty("agrilink.brand",true); heading.setForeground(Color.WHITE);
         heading.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 20));
         heading.setBorder(BorderFactory.createEmptyBorder(14,8,14,8));
         add(heading, BorderLayout.NORTH);
@@ -49,6 +49,7 @@ public final class BuyerShoppingGUI extends JFrame {
         tabs.addChangeListener(e -> refresh());
         add(tabs, BorderLayout.CENTER);
         refresh();
+        addWindowListener(new java.awt.event.WindowAdapter(){public void windowActivated(java.awt.event.WindowEvent e){refresh();}});
     }
 
     private static DefaultTableModel model(String... columns) {
@@ -63,7 +64,7 @@ public final class BuyerShoppingGUI extends JFrame {
     private static JPanel panel(JTable table, JPanel actions) {
         JPanel p = new JPanel(new BorderLayout(8,8));
         p.setBorder(BorderFactory.createEmptyBorder(10,10,10,10));
-        table.setRowHeight(25);
+        table.setRowHeight(32);
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         p.add(new JScrollPane(table),BorderLayout.CENTER);
         p.add(actions,BorderLayout.SOUTH);
@@ -77,7 +78,7 @@ public final class BuyerShoppingGUI extends JFrame {
     private void safe(Runnable action) {
         try { action.run(); }
         catch (IllegalArgumentException | IllegalStateException ex) {
-            JOptionPane.showMessageDialog(this,ex.getMessage(),"Please check",JOptionPane.WARNING_MESSAGE);
+            JOptionPane.showMessageDialog(tabs,ex.getMessage(),"Please check",JOptionPane.WARNING_MESSAGE);
         }
     }
     private JPanel catalogPanel() {
@@ -86,11 +87,11 @@ public final class BuyerShoppingGUI extends JFrame {
             int id = selectedId(catalogTable);
             Product p = products.find(id);
             if (p == null) throw new IllegalArgumentException("Product unavailable.");
-            String input = JOptionPane.showInputDialog(this,"Weight (kg):",p.minimumOrder);
+            String input = JOptionPane.showInputDialog(tabs,"Weight (kg):",p.minimumOrder);
             if (input == null) return;
             syncCatalog();
             cartService.addItem(buyer.id,id,Double.parseDouble(input.trim())); refresh();
-            JOptionPane.showMessageDialog(this,"Added to cart.");
+            JOptionPane.showMessageDialog(tabs,"Added to cart.");
         })));
         actions.add(button("Refresh",this::refresh));
         return panel(catalogTable,actions);
@@ -99,7 +100,7 @@ public final class BuyerShoppingGUI extends JFrame {
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEFT));
         actions.add(button("Update Weight",() -> safe(() -> {
             int id = selectedId(cartTable);
-            String input = JOptionPane.showInputDialog(this,"New weight (kg):");
+            String input = JOptionPane.showInputDialog(tabs,"New weight (kg):");
             if (input != null) { syncCatalog(); cartService.updateItemWeight(buyer.id,id,Double.parseDouble(input.trim())); refresh(); }
         })));
         actions.add(button("Remove",() -> safe(() -> { cartService.removeItem(buyer.id,selectedId(cartTable)); refresh(); })));
@@ -118,11 +119,11 @@ public final class BuyerShoppingGUI extends JFrame {
             details.append("\nTotal: PHP ").append(money(order.total()));
             JTextArea area = new JTextArea(details.toString(),12,40);
             area.setEditable(false); area.setLineWrap(true); area.setWrapStyleWord(true);
-            JOptionPane.showMessageDialog(this,new JScrollPane(area),"Order Details",JOptionPane.INFORMATION_MESSAGE);
+            JOptionPane.showMessageDialog(tabs,new JScrollPane(area),"Order Details",JOptionPane.INFORMATION_MESSAGE);
         })));
         actions.add(button("Cancel Order",() -> safe(() -> {
             int id = selectedId(orderTable);
-            if (JOptionPane.showConfirmDialog(this,"Cancel order #" + id + "?","Confirm",JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) return;
+            if (JOptionPane.showConfirmDialog(tabs,"Cancel order #" + id + "?","Confirm",JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) return;
             orders.cancelOrder(buyer,id);
             refresh();
         })));
@@ -137,17 +138,17 @@ public final class BuyerShoppingGUI extends JFrame {
         form.add(new JLabel("Payment method (record only; no payment is collected):")); form.add(payment);
         form.add(new JLabel("Checkout currently supports whole kilograms only."));
         form.add(new JLabel("Subtotal: PHP " + money(cartService.getCartTotal(buyer.id)) + " | Delivery fee: PHP 0.00"));
-        if (JOptionPane.showConfirmDialog(this,form,"Confirm Checkout",JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION) return;
+        if (JOptionPane.showConfirmDialog(tabs,form,"Confirm Checkout",JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION) return;
         Order order = orders.checkoutFromCart(buyer,cartService,address.getText(),(PaymentMethod)payment.getSelectedItem());
         refresh(); tabs.setSelectedIndex(2);
-        JOptionPane.showMessageDialog(this,"Order #" + order.id + " placed successfully.");
+        JOptionPane.showMessageDialog(tabs,"Order #" + order.id + " placed successfully.");
     }
     private void syncCatalog() {
         java.util.Map<Integer, Product> lookup = new java.util.LinkedHashMap<>();
         for (Product product : products.all()) lookup.put(product.id, product);
         cartService.setProductLookupMap(lookup);
     }
-    private void refresh() {
+    public void refresh() {
         syncCatalog();
         catalogModel.setRowCount(0);
         for (Product p : products.all()) catalogModel.addRow(new Object[]{p.id,p.name,p.category,p.unit,money(p.price),p.stock,p.minimumOrder});
@@ -158,13 +159,4 @@ public final class BuyerShoppingGUI extends JFrame {
         for (Order o : orders.ordersFor(buyer.id)) orderModel.addRow(new Object[]{o.id,DATE.format(Instant.ofEpochMilli(o.createdAt)),o.items.size(),money(o.total()),o.status,o.paymentStatus,o.trackingNumber == null ? "-" : o.trackingNumber});
     }
 
-    public static void main(String[] args) {
-        SwingUtilities.invokeLater(() -> {
-            ProductManager products = new ProductManager();
-            products.add(new Product(101,"Rice","Grains",50.0,1.0,100,"F001"));
-            products.add(new Product(102,"Mango","Fruits",120.0,1.0,50,"F002"));
-            User buyer = new User("B001","Demo Buyer",Role.BUYER,"");
-            new BuyerShoppingGUI(products,new OrderManager(products),buyer).setVisible(true);
-        });
-    }
 }

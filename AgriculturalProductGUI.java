@@ -9,7 +9,7 @@ public class AgriculturalProductGUI extends JFrame {
     private final JTextField unit=new JTextField("kg"), minimum=new JTextField("1");
     private final JTextArea description=new JTextArea(3,20);
     private final JComboBox<String> category=new JComboBox<>(new String[]{
-        "Fruits","Vegetables","Grains","Root Crops","Livestock","Poultry","Others"});
+        "Fruits","Vegetables","Grains","Root Crops","Livestock","Poultry","Others","Grains & Root Crops","Industrial / Copra"});
     private final DefaultTableModel model=new DefaultTableModel(new String[]{
         "ID","Name","Category","Farmer ID","Price","Weight kg","Stock","Unit","Min Order","Description"},0) {
         @Override public boolean isCellEditable(int r,int c){return false;}
@@ -22,7 +22,7 @@ public class AgriculturalProductGUI extends JFrame {
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         JLabel heading=new JLabel("AGRICULTURAL PRODUCT MANAGEMENT",SwingConstants.CENTER);
         heading.setOpaque(true); heading.setBackground(new Color(35,110,65));
-        heading.setForeground(Color.WHITE); heading.setFont(new Font("Arial",Font.BOLD,22));
+        heading.putClientProperty("agrilink.brand",true); heading.setForeground(Color.WHITE); heading.setFont(new Font("Arial",Font.BOLD,22));
         heading.setBorder(BorderFactory.createEmptyBorder(16,8,16,8));
         add(heading,BorderLayout.NORTH);
         JPanel fields=new JPanel(new GridLayout(0,2,6,6));
@@ -52,7 +52,7 @@ public class AgriculturalProductGUI extends JFrame {
         addButton(buttons,"Clear Fields",this::clearFields);
         left.add(buttons,BorderLayout.SOUTH);
         add(left,BorderLayout.WEST);
-        table.setAutoResizeMode(JTable.AUTO_RESIZE_OFF); table.setRowHeight(25);
+        table.setAutoResizeMode(JTable.AUTO_RESIZE_OFF); table.setRowHeight(32);
         table.getSelectionModel().addListSelectionListener(e -> {
             if (!e.getValueIsAdjusting() && table.getSelectedRow()>=0) {
                 int row=table.convertRowIndexToModel(table.getSelectedRow());
@@ -62,6 +62,7 @@ public class AgriculturalProductGUI extends JFrame {
         });
         add(new JScrollPane(table),BorderLayout.CENTER);
         displayAll();
+        addWindowListener(new java.awt.event.WindowAdapter(){public void windowActivated(java.awt.event.WindowEvent e){displayAll();}});
     }
     private void addField(JPanel panel,String label,JComponent input){
         panel.add(new JLabel(label+":")); panel.add(input);
@@ -69,7 +70,7 @@ public class AgriculturalProductGUI extends JFrame {
     private void addButton(JPanel panel,String label,Runnable action){
         JButton b=new JButton(label); b.addActionListener(e -> action.run()); panel.add(b);
     }
-    private void message(String msg){JOptionPane.showMessageDialog(this,msg);}
+    private void message(String msg){JOptionPane.showMessageDialog(table,msg);}
     private int productId(){return Integer.parseInt(id.getText().trim());}
     private Product readProduct(){
         int productId=productId();
@@ -109,7 +110,7 @@ public class AgriculturalProductGUI extends JFrame {
         try {
             int productId=productId();
             if(manager.find(productId)==null){message("Product not found.");return;}
-            if(JOptionPane.showConfirmDialog(this,"Delete product "+productId+"?",
+            if(JOptionPane.showConfirmDialog(table,"Delete product "+productId+"?",
                     "Confirm",JOptionPane.YES_NO_OPTION)==JOptionPane.YES_OPTION){
                 manager.delete(productId); displayAll(); clearFields(); message("Product deleted.");
             }
@@ -129,12 +130,13 @@ public class AgriculturalProductGUI extends JFrame {
         List<Product> matches=manager.byCategory((String)category.getSelectedItem());showRows(matches);
         if(matches.isEmpty())message("No products in this category.");
     }
+    public void refreshInventory(){displayAll();}
     private void displayAll(){showRows(manager.all());}
     private void restock(){
         try {
             Product p=manager.find(productId());
             if(p==null){message("Product not found.");return;}
-            String answer=JOptionPane.showInputDialog(this,"Quantity to add:");
+            String answer=JOptionPane.showInputDialog(table,"Quantity to add:");
             if(answer==null)return;
             p.restock(Integer.parseInt(answer.trim())); displayAll(); fill(p);message("Stock updated.");
         } catch(IllegalArgumentException ex){message(ex.getMessage());}

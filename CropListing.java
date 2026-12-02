@@ -1,21 +1,4 @@
-package agrLink;
-
-//TEMPORARY MODELS
-public class CropListing {
-    public String cropId;
-    public String cropName;
-    public String farmerName;
-    public String originLocation;
-    public double pricePerKg;
-    public double availableKg;
-
-    public CropListing(String cropId, String cropName, String farmerName,
-                       String originLocation, double pricePerKg, double availableKg) {
-        this.cropId = cropId;
-        this.cropName = cropName;
-        this.farmerName = farmerName;
-        this.originLocation = originLocation;
-        this.pricePerKg = pricePerKg;
-        this.availableKg = availableKg;
-    }
+public final class CropListing {
+ public final String cropId,cropName,farmerName,originLocation; public final double pricePerKg,availableKg;
+ public CropListing(String id,String name,String farmer,String origin,double price,double stock){cropId=id;cropName=name;farmerName=farmer;originLocation=origin;pricePerKg=price;availableKg=stock;}
 }

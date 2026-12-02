@@ -1,102 +1,15 @@
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Objects;
-
+import java.util.*;
 public final class OrderManager {
-    private final ProductManager products;
-    private final ArrayList<Order> orders = new ArrayList<>();
-    private int nextId = 1;
+ private final ProductManager products; private final List<Order> orders=new ArrayList<>(); private int next=1;
+ public OrderManager(ProductManager products){this.products=Objects.requireNonNull(products);}
+ public List<Order> ordersFor(String buyer){List<Order> result=new ArrayList<>();for(Order o:orders)if(o.buyerId.equals(buyer))result.add(o);return result;}
+ public Order getOrderDetails(String buyer,int id){for(Order o:ordersFor(buyer))if(o.id==id)return o;throw new IllegalArgumentException("Order not found.");}
+ private void requireBuyer(User buyer){if(buyer==null||buyer.role!=Role.BUYER)throw new IllegalArgumentException("Buyer required.");}
+ public Order checkoutFromCart(User buyer,ShopCartService cart,String address,PaymentMethod payment){requireBuyer(buyer);if(address==null||address.trim().isEmpty()||payment==null)throw new IllegalArgumentException("Delivery address and payment method required.");List<CartItem> lines=cart.getCartSummary(buyer.id);if(lines.isEmpty())throw new IllegalArgumentException("Cart is empty."); ShoppingCart checked=new ShoppingCart(products);
+ for(CartItem line:lines){double w=line.getWeightKg();if(!Double.isFinite(w)||w<=0||w>Integer.MAX_VALUE||w!=Math.rint(w))throw new IllegalArgumentException("Checkout supports whole kilograms only.");Product p=products.find(line.getProductID());if(p==null||Double.compare(p.price,line.getPricePerKilo())!=0)throw new IllegalArgumentException("Product or price changed. Remove or update the cart item.");checked.add(p.id,(int)w);}
+ Order o=checkout(buyer,checked,address,payment);cart.clearCart(buyer.id);return o;}
 
-    public OrderManager(ProductManager products) {
-        this.products = Objects.requireNonNull(products);
-    }
-
-    public Order checkout(User buyer, ShoppingCart cart, String address, PaymentMethod method) {
-        if (buyer == null || buyer.role != Role.BUYER)
-            throw new IllegalArgumentException("A buyer account is required.");
-        if (cart == null || !cart.usesCatalog(products) || cart.isEmpty())
-            throw new IllegalArgumentException("Cart is empty or belongs to another catalog.");
-        if (address == null || address.isBlank() || method == null)
-            throw new IllegalArgumentException("Enter a delivery address and payment method.");
-        if (nextId == Integer.MAX_VALUE) throw new IllegalStateException("Order IDs exhausted.");
-
-        List<OrderItem> cartItems = cart.items();
-        ArrayList<Product> validated = new ArrayList<>();
-        Order order = new Order(nextId, buyer.id, System.currentTimeMillis(), OrderStatus.PENDING);
-        order.deliveryAddress = address.trim();
-        order.paymentMethod = method;
-
-        for (OrderItem item : cartItems) {
-            Product p = products.find(item.productId);
-            if (p == null || item.quantity < p.minimumOrder || !p.hasEnoughStock(item.quantity))
-                throw new IllegalArgumentException("Stock or minimum order changed for " + item.productName);
-            if (!Objects.equals(p.farmerId, item.farmerId) || !Objects.equals(p.name, item.productName)
-                    || !Double.isFinite(p.price) || p.price < 0 || Double.compare(p.price, item.unitPrice) != 0)
-                throw new IllegalArgumentException("Listing changed for " + item.productName + ". Update the cart quantity to refresh it, or remove it.");
-            validated.add(p);
-            order.items.add(item);
-        }
-        if (!Double.isFinite(order.total())) throw new IllegalArgumentException("Order total is invalid.");
-        for (int i = 0; i < validated.size(); i++)
-            validated.get(i).updateStock(cartItems.get(i).quantity);
-        orders.add(order);
-        nextId++;
-        cart.clear();
-        return order;
-    }
-
-    public Order checkoutFromCart(User buyer, ShopCartService cartService, String address, PaymentMethod method) {
-        if (buyer == null || buyer.role != Role.BUYER || cartService == null)
-            throw new IllegalArgumentException("A buyer account and cart are required.");
-        ShoppingCart legacyCart = new ShoppingCart(products);
-        for (CartItem item : cartService.getCartSummary(buyer.id)) {
-            Product product = products.find(item.getProductID());
-            if (product == null || !"kg".equalsIgnoreCase(product.unit)
-                    || !Objects.equals(product.farmerId, item.getSellerID())
-                    || !Objects.equals(product.name, item.getProductName())
-                    || Double.compare(product.price, item.getPricePerKilo()) != 0)
-                throw new IllegalArgumentException("Listing changed for " + item.getProductName() + ". Update the cart or remove it.");
-            double weight = item.getWeightKg();
-            if (weight != Math.rint(weight) || weight > Integer.MAX_VALUE)
-                throw new IllegalArgumentException("Checkout currently requires whole kilograms.");
-            legacyCart.setQuantity(product.id, (int) weight);
-        }
-        Order order = checkout(buyer, legacyCart, address, method);
-        cartService.clearCart(buyer.id);
-        return order;
-    }
-
-    public Order getOrderDetails(String buyerID, int orderID) {
-        for (Order order : orders)
-            if (order.id == orderID && Objects.equals(order.buyerId, buyerID)) return order;
-        throw new IllegalArgumentException("Order not found.");
-    }
-
-    public void cancelOrder(User buyer, int orderID) {
-        if (buyer == null || buyer.role != Role.BUYER) throw new IllegalArgumentException("Buyer required.");
-        Order order = getOrderDetails(buyer.id, orderID);
-        if (order.status != OrderStatus.PENDING || order.paymentStatus != PaymentStatus.UNPAID)
-            throw new IllegalArgumentException("Only unpaid pending orders can be cancelled.");
-        java.util.Map<Integer, Integer> quantities = new java.util.LinkedHashMap<>();
-        for (OrderItem item : order.items) {
-            Product product = products.find(item.productId);
-            if (product == null || !Objects.equals(product.farmerId, item.farmerId) || item.quantity <= 0)
-                throw new IllegalArgumentException("Original listing unavailable. Contact the seller.");
-            long combined = (long) quantities.getOrDefault(item.productId, 0) + item.quantity;
-            if (combined > Integer.MAX_VALUE || (long) product.stock + combined > Integer.MAX_VALUE)
-                throw new IllegalArgumentException("Stock restoration exceeds the stock limit.");
-            quantities.put(item.productId, (int) combined);
-        }
-        for (java.util.Map.Entry<Integer, Integer> entry : quantities.entrySet())
-            products.find(entry.getKey()).restock(entry.getValue());
-        order.status = OrderStatus.CANCELLED;
-    }
-
-    public List<Order> ordersFor(String buyerId) {
-        ArrayList<Order> result = new ArrayList<>();
-        for (Order order : orders) if (Objects.equals(order.buyerId, buyerId)) result.add(order);
-        return List.copyOf(result);
-    }
-
-    public List<Order> all() { return List.copyOf(orders); }
+ public List<Order> all(){return List.copyOf(orders);}
+ public Order checkout(User buyer,ShoppingCart cart,String address,PaymentMethod payment){requireBuyer(buyer);if(!cart.usesCatalog(products)||cart.isEmpty()||address==null||address.isBlank()||payment==null)throw new IllegalArgumentException("Invalid checkout."); for(OrderItem i:cart.items()){Product p=products.find(i.productId);if(p==null||!p.farmerId.equals(i.farmerId)||p.price!=i.unitPrice||i.quantity<p.minimumOrder||!p.hasEnoughStock(i.quantity))throw new IllegalArgumentException("Product changed.");} Order o=new Order(next++,buyer.id,System.currentTimeMillis(),OrderStatus.PENDING);o.deliveryAddress=address.trim();o.paymentMethod=payment;o.items.addAll(cart.items());for(OrderItem i:o.items)products.find(i.productId).updateStock(i.quantity);orders.add(o);cart.clear();return o;}
+ public void cancelOrder(User buyer,int id){requireBuyer(buyer);Order o=getOrderDetails(buyer.id,id);if(o.status!=OrderStatus.PENDING)throw new IllegalArgumentException("Order cannot be cancelled.");for(OrderItem item:o.items){Product p=products.find(item.productId);if(p==null||!p.farmerId.equals(item.farmerId)||item.quantity>Integer.MAX_VALUE-p.stock)throw new IllegalStateException("Cannot restore inventory; contact administrator.");}for(OrderItem item:o.items)products.find(item.productId).restock(item.quantity);o.status=OrderStatus.CANCELLED;if(o.paymentStatus==PaymentStatus.PAID)o.paymentStatus=PaymentStatus.REFUNDED;}
 }

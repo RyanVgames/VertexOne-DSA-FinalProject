@@ -1,0 +1,5 @@
+import javax.swing.*;import java.awt.*;
+public class ThemeTest {
+ static JRadioButton find(Container c,String text){for(Component x:c.getComponents()){if(x instanceof JRadioButton && ((JRadioButton)x).getText().equals(text))return (JRadioButton)x;if(x instanceof Container){JRadioButton b=find((Container)x,text);if(b!=null)return b;}}return null;}
+ public static void main(String[] args)throws Exception{SwingUtilities.invokeAndWait(()->{Main.launch(); JFrame f=null;for(Frame x:Frame.getFrames())if(x.isVisible()&&x instanceof JFrame)f=(JFrame)x; if(f==null)throw new AssertionError(); boolean old=Theme.dark;NavigationTest.find(f,"Settings").doClick();find(f,"Dark mode").doClick();if(!Theme.dark||!Theme.PREF.getBoolean("darkMode",false))throw new AssertionError();NavigationTest.find(f,"Buyer Marketplace").doClick();NavigationTest.find(f,"Settings").doClick();find(f,"Light mode").doClick();if(Theme.dark||Theme.PREF.getBoolean("darkMode",true))throw new AssertionError();Theme.change(f,old);f.dispose();System.out.println("PASS: theme switching and saved preference");});System.exit(0);}
+}

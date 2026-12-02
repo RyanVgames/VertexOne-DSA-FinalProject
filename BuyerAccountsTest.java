@@ -1,0 +1,4 @@
+import java.util.prefs.Preferences;
+public class BuyerAccountsTest {
+ public static void main(String[] args)throws Exception{Preferences p=Preferences.userRoot().node("agrilink-test-"+java.util.UUID.randomUUID());try{CatalogSecurity admin=new CatalogSecurity(p.node("admin"));admin.setup("administrator123".toCharArray());BuyerAccounts a=new BuyerAccounts(p.node("buyers"),admin);char[] pw="buyerpassword123".toCharArray();a.register("Alice",pw);User u=new BuyerAccounts(p.node("buyers"),admin).login("ALICE",pw);if(u==null||u.role!=Role.BUYER||!u.id.equals("buyer:alice")||a.login("Alice","wrong".toCharArray())!=null)throw new AssertionError();for(String name:new String[]{"alice","admin"}){try{a.register(name,pw);throw new AssertionError();}catch(IllegalArgumentException expected){}}System.out.println("PASS buyer registration, persistence, login, duplicate and reserved names");}finally{p.removeNode();}}
+}
